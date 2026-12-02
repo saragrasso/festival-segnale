@@ -1,5 +1,9 @@
-// Programma generato dai dati: legge eventi.json e sedi.json
-// e costruisce una scheda per ogni evento.
+// Programma generato dai dati di un foglio Google pubblicato in CSV.
+// Per leggere il CSV usiamo la libreria Papa Parse (caricata da CDN in programma.html).
+
+// 1. Indirizzi CSV pubblicati dal foglio Google (una scheda per indirizzo).
+const INDIRIZZO_EVENTI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQL41Wc7uA5g94PCKaD2q0XunkUEzPgWUn8dne4EPTUB3LLK6SupJLuKfGTVy88k7DrOuw46_THG572/pub?gid=1940625097&single=true&output=csv';
+const INDIRIZZO_SEDI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQL41Wc7uA5g94PCKaD2q0XunkUEzPgWUn8dne4EPTUB3LLK6SupJLuKfGTVy88k7DrOuw46_THG572/pub?gid=543459877&single=true&output=csv';
 
 const griglia = document.querySelector('#griglia-eventi');
 const messaggio = document.querySelector('#stato-programma');
@@ -14,13 +18,38 @@ function nascondiMessaggio() {
   messaggio.hidden = true;
 }
 
-// Legge un file JSON; se il file manca o non è valido, lancia un errore.
-async function leggiJson(percorso) {
-  const risposta = await fetch(percorso);
-  if (!risposta.ok) {
-    throw new Error(percorso + ' non raggiungibile (stato ' + risposta.status + ')');
+// 2. Chiede il CSV, lo legge con Papa Parse e restituisce un elenco di oggetti,
+//    uno per riga, con i nomi dei campi presi dalla prima riga.
+//    Nel CSV ogni valore è testo, anche id e sede_id.
+async function leggiCsv(indirizzo, campiAttesi) {
+  if (indirizzo.startsWith('INCOLLA-QUI')) {
+    throw new Error('Indirizzo CSV non ancora inserito in programma.js');
   }
-  return risposta.json();
+
+  const risposta = await fetch(indirizzo);
+  if (!risposta.ok) {
+    throw new Error('Foglio non raggiungibile (stato ' + risposta.status + ')');
+  }
+
+  const testo = await risposta.text();
+  const risultato = Papa.parse(testo, {
+    header: true,
+    skipEmptyLines: 'greedy',
+    transformHeader: function (nome) {
+      return nome.trim();
+    }
+  });
+
+  // Una scheda non pubblicata risponde con la pagina di accesso di Google, non con un CSV:
+  // la riconosciamo perché mancano i nomi dei campi che ci aspettiamo.
+  const campi = risultato.meta.fields || [];
+  for (const campo of campiAttesi) {
+    if (!campi.includes(campo)) {
+      throw new Error('Il foglio non contiene il campo «' + campo + '»');
+    }
+  }
+
+  return risultato.data;
 }
 
 // "2026-06-12" -> "Venerdì 12 giugno"
@@ -52,12 +81,15 @@ function creaElemento(tag, classe, testo) {
 function creaScheda(evento, sede) {
   const scheda = creaElemento('article', 'event-card');
 
-  const immagine = document.createElement('img');
-  immagine.src = evento.immagine;
-  immagine.alt = evento.immagine_alt;
-  immagine.width = 900;
-  immagine.height = 600;
-  immagine.loading = 'lazy';
+  if (evento.immagine) {
+    const immagine = document.createElement('img');
+    immagine.src = evento.immagine;
+    immagine.alt = evento.immagine_alt || '';
+    immagine.width = 900;
+    immagine.height = 600;
+    immagine.loading = 'lazy';
+    scheda.append(immagine);
+  }
 
   const corpo = creaElemento('div', 'event-body');
 
@@ -74,7 +106,7 @@ function creaScheda(evento, sede) {
   luogo.append(etichetta, ' ' + (sede ? sede.nome : 'Sede da definire'));
 
   corpo.append(meta, titolo, descrizione, luogo);
-  scheda.append(immagine, corpo);
+  scheda.append(corpo);
   return scheda;
 }
 
@@ -83,13 +115,9 @@ async function caricaProgramma() {
 
   try {
     const [eventi, sedi] = await Promise.all([
-      leggiJson('dati/eventi.json'),
-      leggiJson('dati/sedi.json')
+      leggiCsv(INDIRIZZO_EVENTI, ['id', 'titolo', 'data', 'orario', 'categoria', 'sede_id']),
+      leggiCsv(INDIRIZZO_SEDI, ['id', 'nome'])
     ]);
-
-    if (!Array.isArray(eventi) || !Array.isArray(sedi)) {
-      throw new Error('I file JSON non hanno il formato atteso');
-    }
 
     if (eventi.length === 0) {
       griglia.replaceChildren();
@@ -97,13 +125,18 @@ async function caricaProgramma() {
       return;
     }
 
-    // Per ritrovare una sede dal suo id: sede_id -> sede
+    // sede_id -> sede. Nel CSV sono testo: li confrontiamo sempre come testo,
+    // senza spazi intorno, altrimenti "1" e 1 sembrerebbero diversi.
     const sediPerId = new Map(sedi.map(function (sede) {
-      return [sede.id, sede];
+      return [String(sede.id).trim(), sede];
     }));
 
     const schede = eventi.map(function (evento) {
-      return creaScheda(evento, sediPerId.get(evento.sede_id));
+      const sede = sediPerId.get(String(evento.sede_id).trim());
+      if (!sede) {
+        console.warn('Sede inesistente per l\'evento', evento.id, evento.sede_id);
+      }
+      return creaScheda(evento, sede);
     });
 
     griglia.replaceChildren(...schede);
@@ -111,7 +144,7 @@ async function caricaProgramma() {
   } catch (errore) {
     console.error(errore);
     griglia.replaceChildren();
-    mostraMessaggio('Il programma non è disponibile.', true);
+    mostraMessaggio('Il programma non è disponibile. Riprova più tardi.', true);
   }
 }
 
