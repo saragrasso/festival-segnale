@@ -1,9 +1,5 @@
-// Programma generato dai dati di un foglio Google pubblicato in CSV.
-// Per leggere il CSV usiamo la libreria Papa Parse (caricata da CDN in programma.html).
-
-// 1. Indirizzi CSV pubblicati dal foglio Google (una scheda per indirizzo).
-const INDIRIZZO_EVENTI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQL41Wc7uA5g94PCKaD2q0XunkUEzPgWUn8dne4EPTUB3LLK6SupJLuKfGTVy88k7DrOuw46_THG572/pub?gid=1940625097&single=true&output=csv';
-const INDIRIZZO_SEDI = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vQL41Wc7uA5g94PCKaD2q0XunkUEzPgWUn8dne4EPTUB3LLK6SupJLuKfGTVy88k7DrOuw46_THG572/pub?gid=543459877&single=true&output=csv';
+// Programma generato dai dati di Supabase (tabelle eventi e sedi).
+// Il client "database" è definito in database.js, caricato prima di questo file.
 
 const griglia = document.querySelector('#griglia-eventi');
 const messaggio = document.querySelector('#stato-programma');
@@ -16,40 +12,6 @@ function mostraMessaggio(testo, èErrore = false) {
 
 function nascondiMessaggio() {
   messaggio.hidden = true;
-}
-
-// 2. Chiede il CSV, lo legge con Papa Parse e restituisce un elenco di oggetti,
-//    uno per riga, con i nomi dei campi presi dalla prima riga.
-//    Nel CSV ogni valore è testo, anche id e sede_id.
-async function leggiCsv(indirizzo, campiAttesi) {
-  if (indirizzo.startsWith('INCOLLA-QUI')) {
-    throw new Error('Indirizzo CSV non ancora inserito in programma.js');
-  }
-
-  const risposta = await fetch(indirizzo);
-  if (!risposta.ok) {
-    throw new Error('Foglio non raggiungibile (stato ' + risposta.status + ')');
-  }
-
-  const testo = await risposta.text();
-  const risultato = Papa.parse(testo, {
-    header: true,
-    skipEmptyLines: 'greedy',
-    transformHeader: function (nome) {
-      return nome.trim();
-    }
-  });
-
-  // Una scheda non pubblicata risponde con la pagina di accesso di Google, non con un CSV:
-  // la riconosciamo perché mancano i nomi dei campi che ci aspettiamo.
-  const campi = risultato.meta.fields || [];
-  for (const campo of campiAttesi) {
-    if (!campi.includes(campo)) {
-      throw new Error('Il foglio non contiene il campo «' + campo + '»');
-    }
-  }
-
-  return risultato.data;
 }
 
 // "2026-06-12" -> "Venerdì 12 giugno"
@@ -114,10 +76,20 @@ async function caricaProgramma() {
   mostraMessaggio('Caricamento del programma…');
 
   try {
-    const [eventi, sedi] = await Promise.all([
-      leggiCsv(INDIRIZZO_EVENTI, ['id', 'titolo', 'data', 'orario', 'categoria', 'sede_id']),
-      leggiCsv(INDIRIZZO_SEDI, ['id', 'nome'])
+    const [rispostaEventi, rispostaSedi] = await Promise.all([
+      database.from('eventi').select('*').order('id'),
+      database.from('sedi').select('*').order('id')
     ]);
+
+    if (rispostaEventi.error) {
+      throw rispostaEventi.error;
+    }
+    if (rispostaSedi.error) {
+      throw rispostaSedi.error;
+    }
+
+    const eventi = rispostaEventi.data || [];
+    const sedi = rispostaSedi.data || [];
 
     if (eventi.length === 0) {
       griglia.replaceChildren();
@@ -125,14 +97,12 @@ async function caricaProgramma() {
       return;
     }
 
-    // sede_id -> sede. Nel CSV sono testo: li confrontiamo sempre come testo,
-    // senza spazi intorno, altrimenti "1" e 1 sembrerebbero diversi.
     const sediPerId = new Map(sedi.map(function (sede) {
-      return [String(sede.id).trim(), sede];
+      return [sede.id, sede];
     }));
 
     const schede = eventi.map(function (evento) {
-      const sede = sediPerId.get(String(evento.sede_id).trim());
+      const sede = sediPerId.get(evento.sede_id);
       if (!sede) {
         console.warn('Sede inesistente per l\'evento', evento.id, evento.sede_id);
       }

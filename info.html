@@ -32,37 +32,10 @@
 
     <section class="content-section" aria-labelledby="titolo-sedi">
       <h2 id="titolo-sedi">Scoprire le sedi</h2>
+      <p id="stato-sedi" class="stato-programma" role="status">Caricamento delle sedi…</p>
 
-      <div class="swiper galleria-sedi">
-        <div class="swiper-wrapper">
-          <div class="swiper-slide">
-            <figure class="slide-sede">
-              <img src="assets/luoghi/sede-centrale.jpg" alt="Sede centrale — Corso Duca degli Abruzzi 24 — Officina Nord nel festival immaginario.">
-              <figcaption>
-                <h3>Officina Nord</h3>
-                <p>Sede centrale — Corso Duca degli Abruzzi 24 — Officina Nord nel festival immaginario.</p>
-              </figcaption>
-            </figure>
-          </div>
-          <div class="swiper-slide">
-            <figure class="slide-sede">
-              <img src="assets/luoghi/politecnico-valentino.jpg" alt="Politecnico al Valentino — Viale Mattioli 39 — Spazio Forma nel festival immaginario.">
-              <figcaption>
-                <h3>Spazio Forma</h3>
-                <p>Politecnico al Valentino — Viale Mattioli 39 — Spazio Forma nel festival immaginario.</p>
-              </figcaption>
-            </figure>
-          </div>
-          <div class="swiper-slide">
-            <figure class="slide-sede">
-              <img src="assets/luoghi/mirafiori.jpg" alt="Sede di Mirafiori — Corso Luigi Settembrini 178 — Cortile Comune nel festival immaginario.">
-              <figcaption>
-                <h3>Cortile Comune</h3>
-                <p>Sede di Mirafiori — Corso Luigi Settembrini 178 — Cortile Comune nel festival immaginario.</p>
-              </figcaption>
-            </figure>
-          </div>
-        </div>
+      <div class="swiper galleria-sedi" hidden>
+        <div id="galleria-wrapper" class="swiper-wrapper"></div>
         <button class="swiper-button-prev" type="button" aria-label="Foto precedente"></button>
         <button class="swiper-button-next" type="button" aria-label="Foto successiva"></button>
       </div>
@@ -81,23 +54,7 @@
       </div>
 
       <h3>Indirizzi delle sedi</h3>
-      <ul class="indirizzi-sedi">
-        <li>
-          <strong>Sede centrale</strong>
-          <span>Corso Duca degli Abruzzi 24, Torino</span>
-          <a href="https://www.google.com/maps/dir/?api=1&amp;destination=Corso+Duca+degli+Abruzzi+24,+Torino">Indicazioni per la Sede centrale</a>
-        </li>
-        <li>
-          <strong>Politecnico al Valentino</strong>
-          <span>Viale Mattioli 39, Torino</span>
-          <a href="https://www.google.com/maps/dir/?api=1&amp;destination=Viale+Mattioli+39,+Torino">Indicazioni per il Politecnico al Valentino</a>
-        </li>
-        <li>
-          <strong>Sede di Mirafiori</strong>
-          <span>Corso Luigi Settembrini 178, Torino</span>
-          <a href="https://www.google.com/maps/dir/?api=1&amp;destination=Corso+Luigi+Settembrini+178,+Torino">Indicazioni per la sede di Mirafiori</a>
-        </li>
-      </ul>
+      <ul id="lista-sedi" class="indirizzi-sedi"></ul>
     </section>
 
     <section class="content-section" aria-labelledby="titolo-meteo">
@@ -127,16 +84,127 @@
   <footer class="site-footer"><div class="container"><p>Segnale · Progetto didattico · Festival immaginario</p></div></footer>
 
   <script src="https://cdn.jsdelivr.net/npm/swiper@14.4.0/swiper-bundle.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="database.js"></script>
   <script>
-    const galleria = new Swiper('.galleria-sedi', {
-      slidesPerView: 1,
-      spaceBetween: 16,
-      loop: true,
-      navigation: {
-        prevEl: '.swiper-button-prev',
-        nextEl: '.swiper-button-next'
+    const statoSedi = document.querySelector('#stato-sedi');
+    const contenitoreGalleria = document.querySelector('.galleria-sedi');
+    const wrapperGalleria = document.querySelector('#galleria-wrapper');
+    const listaSedi = document.querySelector('#lista-sedi');
+
+    function mostraStatoSedi(testo, èErrore = false) {
+      statoSedi.textContent = testo;
+      statoSedi.hidden = false;
+      statoSedi.classList.toggle('errore', èErrore);
+    }
+
+    async function caricaInfoSedi() {
+      mostraStatoSedi('Caricamento delle sedi…');
+
+      try {
+        const [rispostaSedi, rispostaEventi] = await Promise.all([
+          database.from('sedi').select('*').order('id'),
+          database.from('eventi').select('id, titolo, sede_id').order('id')
+        ]);
+
+        if (rispostaSedi.error) {
+          throw rispostaSedi.error;
+        }
+        if (rispostaEventi.error) {
+          throw rispostaEventi.error;
+        }
+
+        const sedi = rispostaSedi.data || [];
+        const eventi = rispostaEventi.data || [];
+
+        if (sedi.length === 0) {
+          contenitoreGalleria.hidden = true;
+          listaSedi.replaceChildren();
+          mostraStatoSedi('Nessuna sede disponibile.');
+          return;
+        }
+
+        // Popola la galleria Swiper
+        const slides = sedi.map(function (sede) {
+          const slide = document.createElement('div');
+          slide.className = 'swiper-slide';
+
+          const figure = document.createElement('figure');
+          figure.className = 'slide-sede';
+
+          if (sede.immagine) {
+            const img = document.createElement('img');
+            img.src = sede.immagine;
+            img.alt = sede.immagine_alt || sede.nome;
+            figure.append(img);
+          }
+
+          const figcaption = document.createElement('figcaption');
+          const titolo = document.createElement('h3');
+          titolo.textContent = sede.nome;
+          const didascalia = document.createElement('p');
+          didascalia.textContent = (sede.luogo ? sede.luogo + ' — ' : '') + sede.indirizzo;
+          figcaption.append(titolo, didascalia);
+
+          figure.append(figcaption);
+          slide.append(figure);
+          return slide;
+        });
+
+        wrapperGalleria.replaceChildren(...slides);
+        contenitoreGalleria.hidden = false;
+
+        // Avvia Swiper solo dopo aver inserito le slide nel DOM
+        new Swiper('.galleria-sedi', {
+          slidesPerView: 1,
+          spaceBetween: 16,
+          loop: sedi.length > 1,
+          navigation: {
+            prevEl: '.swiper-button-prev',
+            nextEl: '.swiper-button-next'
+          }
+        });
+
+        // Popola le schede/indirizzi delle sedi con gli eventi ospitati
+        const elementiLista = sedi.map(function (sede) {
+          const li = document.createElement('li');
+
+          const nome = document.createElement('strong');
+          nome.textContent = sede.nome + (sede.luogo ? ' (' + sede.luogo + ')' : '');
+
+          const indirizzo = document.createElement('span');
+          indirizzo.textContent = sede.indirizzo;
+
+          const linkMappa = document.createElement('a');
+          linkMappa.href = 'https://www.google.com/maps/dir/?api=1&destination=' + encodeURIComponent(sede.indirizzo);
+          linkMappa.textContent = 'Indicazioni per ' + sede.nome;
+
+          const eventiSede = eventi.filter(function (evento) {
+            return evento.sede_id === sede.id;
+          });
+
+          const paragrafoEventi = document.createElement('p');
+          if (eventiSede.length > 0) {
+            paragrafoEventi.textContent = 'Eventi ospitati: ' + eventiSede.map(function (e) { return e.titolo; }).join(', ');
+          } else {
+            paragrafoEventi.textContent = 'Nessun evento';
+          }
+
+          li.append(nome, indirizzo, linkMappa, paragrafoEventi);
+          return li;
+        });
+
+        listaSedi.replaceChildren(...elementiLista);
+        statoSedi.hidden = true;
+      } catch (errore) {
+        console.error(errore);
+        contenitoreGalleria.hidden = true;
+        listaSedi.replaceChildren();
+        mostraStatoSedi('Le sedi non sono disponibili al momento.', true);
       }
-    });
+    }
+
+    caricaInfoSedi();
   </script>
   <script>
     // Meteo a Torino adesso: una sola richiesta a Open-Meteo.
@@ -154,7 +222,6 @@
     const ventoMeteo = document.querySelector('#meteo-vento');
     const oraMeteo = document.querySelector('#meteo-ora');
 
-    // "2026-11-25T00:15" -> "25 novembre 2026 alle 00:15"
     function formattaOraMeteo(testo) {
       const [giorno, ora] = testo.split('T');
       const data = new Date(giorno + 'T00:00:00Z');
@@ -207,3 +274,4 @@
     caricaMeteo();
   </script>
 </body>
+</html>

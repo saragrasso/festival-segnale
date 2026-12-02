@@ -27,3 +27,9 @@
   - Indirizzo CSV degli eventi con una lettera sbagliata: è comparso «Il programma non è disponibile. Riprova più tardi.»
 - Scheda dati: ho chiesto di aggiornare `dati/SCHEMA.md`. Ora spiega che i dati stanno nel foglio pubblicato e che chi li aggiorna lo fa dal foglio, senza commit. Dice anche che il CSV porta tutto come testo e che pubblicare non è condividere. Ho usato il file senza modifiche.
 - Non fatto: non ho svolto la parte facoltativa «Notizie da Torino» nella Home.
+
+## Sessione 3 — Migrazione dei dati su Supabase
+
+* Che cosa ho chiesto: Ho chiesto all'AI di guidarmi passo dopo passo nella creazione del progetto su Supabase, nell'importazione dei CSV (`sedi` ed `eventi`) con chiave esterna e regole RLS, e nell'aggiornamento di `programma.html`, `programma.js` e `info.html` per leggere i dati dal database.
+* Che cosa ho tenuto: Ho creato `database.js` con l'URL del progetto e la Publishable Key, ho sostituito Papa Parse con `@supabase/supabase-js` in `programma.html` e `programma.js`, e ho aggiornato `info.html` affinché la galleria Swiper e l'elenco delle sedi con gli eventi ospitati vengano generati dinamicamente dai dati di Supabase.
+* Come ho verificato: Ho aperto `programma.html` e `info.html` in locale, controllando che in Console non ci fossero errori rossi, che nel tab Network le chiamate verso `supabase.co/rest/v1/` restituissero stato `200`, e che la galleria, le sedi e il meteo si caricassero correttamente.

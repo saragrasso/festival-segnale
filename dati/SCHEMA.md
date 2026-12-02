@@ -7,38 +7,43 @@
 
 ## 2. Campi
 
-### Sede (scheda `sedi` del foglio)
+### Sede (tabella `sedi` su Supabase)
 
 | Campo | Tipo | Esempio |
 |---|---|---|
-| `id` | numero | `1` |
-| `nome` | testo | `Officina Nord — Sede centrale` |
-| `indirizzo` | testo | `Corso Duca degli Abruzzi 24, Torino` |
+| `id` | `int8` (numero) | `1` |
+| `nome` | `text` | `Officina Nord — Sede centrale` |
+| `luogo` | `text` | `Politecnico, sede centrale` |
+| `indirizzo` | `text` | `Corso Duca degli Abruzzi 24, Torino` |
+| `immagine` | `text` (percorso del file) | `assets/luoghi/sede-centrale.jpg` |
+| `immagine_alt` | `text` | `Facciata della sede centrale del Politecnico di Torino` |
+| `latitudine` | `float8` (numero decimale) | `45.0625` |
+| `longitudine` | `float8` (numero decimale) | `7.6621` |
 
-### Evento (scheda `eventi` del foglio)
+### Evento (tabella `eventi` su Supabase)
 
 | Campo | Tipo | Esempio |
 |---|---|---|
-| `id` | numero | `1` |
-| `titolo` | testo | `Lettere in movimento` |
-| `data` | testo (data AAAA-MM-GG) | `2026-06-12` |
-| `orario` | testo (HH:MM) | `10:00` |
-| `categoria` | testo | `Incontro` |
-| `descrizione` | testo | `Come cambia un messaggio quando cambiano le lettere? ...` |
-| `immagine` | testo (percorso del file) | `assets/lettere-in-movimento.svg` |
-| `immagine_alt` | testo | `Lettere geometriche disposte su una griglia` |
-| `sede_id` | numero (riferimento a Sede) | `1` |
+| `id` | `int8` (numero) | `1` |
+| `titolo` | `text` | `Lettere in movimento` |
+| `data` | `text` (data AAAA-MM-GG) | `2026-06-12` |
+| `orario` | `text` (HH:MM) | `10:00` |
+| `categoria` | `text` | `Incontro` |
+| `descrizione` | `text` | `Come cambia un messaggio quando cambiano le lettere? ...` |
+| `immagine` | `text` (percorso del file) | `assets/lettere-in-movimento.svg` |
+| `immagine_alt` | `text` | `Lettere geometriche disposte su una griglia` |
+| `sede_id` | `int8` (riferimento a `sedi.id`) | `1` |
 
-**Nota sul CSV**: nel CSV pubblicato ogni valore arriva come testo, anche `id` e `sede_id`. Il codice li confronta sempre come testo, altrimenti «1» e `1` sembrerebbero diversi e tutti gli eventi finirebbero con «Sede da definire».
+**Nota sui tipi in Supabase**: a differenza del CSV, ogni colonna ha un tipo preciso (`int8` per `id` e `sede_id`, `float8` per `latitudine` e `longitudine`, `text` per tutti gli altri campi).
 
 ## 3. Chiavi
 
-- **Chiave primaria**: `id` in entrambe le entità. È univoco all'interno dell'entità e stabile (non va cambiato né riutilizzato). Gli id non sono necessariamente consecutivi.
-- **Chiave esterna**: `Evento.sede_id`, che fa riferimento a `Sede.id`.
+- **Chiave primaria**: `id` in entrambe le tabelle (`int8`). È univoco all'interno della tabella e stabile (non va cambiato né riutilizzato).
+- **Chiave esterna**: `eventi.sede_id`, collegata a `sedi.id`. Il database rifiuta automaticamente l'inserimento o la modifica di un `sede_id` che non esiste nella tabella `sedi`.
 
 ## 4. Relazione
 
-Una sede può ospitare più eventi; ogni evento si svolge in una sola sede. `Evento.sede_id` fa riferimento a `Sede.id`. Nome e indirizzo della sede sono scritti solo nella scheda `sedi`: gli eventi li richiamano tramite `sede_id`.
+Una sede può ospitare zero o più eventi; ogni evento si svolge in una sola sede. `eventi.sede_id` fa riferimento a `sedi.id`. Nome, luogo, indirizzo, foto e coordinate della sede sono salvati solo nella tabella `sedi`: gli eventi li richiamano tramite `sede_id`.
 
 ## 5. Quantità
 
@@ -47,15 +52,15 @@ Una sede può ospitare più eventi; ogni evento si svolge in una sola sede. `Eve
 
 ## 6. Dove stanno i dati e chi li aggiorna
 
-- I dati stanno in un **foglio Google** («Segnale — dati») con due schede, `eventi` e `sedi`. Ogni scheda è **pubblicata sul web** in formato CSV, con un indirizzo per scheda.
-- Chi ha accesso al foglio aggiorna i dati modificando una cella: **non serve Git, non serve fare commit**. Il sito legge il foglio a ogni visita.
-- L'aggiornamento non è istantaneo: il CSV pubblicato si aggiorna dopo pochi secondi e il browser può tenerne una copia fino a 5 minuti.
-- Pubblicare non è condividere: chiunque abbia l'indirizzo può **leggere** i dati, senza password. Solo chi ha il foglio può **modificarli**. Per questo nel foglio ci sono solo dati che potrebbero stare su un cartellone.
-- I file `dati/eventi.json`, `dati/sedi.json`, `dati/eventi.csv` e `dati/sedi.csv` restano nella repository come copia: la pagina non li legge più.
+- I dati sono ospitati su **Supabase** in due tabelle collegate (`sedi` ed `eventi`).
+- Chi ha accesso al pannello di Supabase aggiorna i dati dal **Table Editor**: **non serve Git, non serve fare commit**. Ricaricando la pagina, il sito mostra subito i dati aggiornati.
+- La lettura pubblica è regolata da **Row Level Security (RLS)** con policy `SELECT` aperta a `public` e permesso `grant select` per il ruolo `anon`. Solo chi ha accesso al progetto Supabase può modificare i dati; nel codice del sito (`database.js`) è presente solo la **Publishable Key** (mai la Secret Key).
+- I file `dati/eventi.json`, `dati/sedi.json`, `dati/eventi.csv` e `dati/sedi.csv` restano nella repository come copia di riferimento: le pagine non li leggono più.
 
-## 7. Che cosa mostra la pagina
+## 7. Che cosa mostrano le pagine
 
-La pagina Programma legge i due indirizzi CSV con la libreria Papa Parse e genera una scheda per ogni evento, con immagine, data, orario, categoria, titolo, descrizione e sede (nome preso dalla scheda `sedi`). Mostra un messaggio durante il caricamento, uno quando non ci sono eventi e uno quando un indirizzo non risponde («Il programma non è disponibile. Riprova più tardi.»). Se un evento ha un `sede_id` inesistente, compare comunque con «Sede da definire».
+- **Programma** (`programma.html`, `programma.js`, `database.js`): interroga Supabase tramite la libreria `@supabase/supabase-js` (senza Papa Parse) e genera una scheda per ogni evento, con immagine, data, orario, categoria, titolo, descrizione e nome della sede. Gestisce gli stati di caricamento, elenco vuoto ed errore.
+- **Info e luoghi** (`info.html`, `database.js`): legge `sedi` ed `eventi` da Supabase per generare dinamicamente la galleria fotografica Swiper (con `alt` e didascalia) e l'elenco delle sedi con luogo, indirizzo, link alle indicazioni su Google Maps ed eventi ospitati (o «Nessun evento»). Il meteo resta indipendente.
 
 ## Schema Evento–Sede
 
@@ -64,20 +69,24 @@ erDiagram
     SEDE ||--o{ EVENTO : ospita
 
     SEDE {
-        number id PK
-        string nome
-        string indirizzo
+        int8 id PK
+        text nome
+        text luogo
+        text indirizzo
+        text immagine
+        text immagine_alt
+        float8 latitudine
+        float8 longitudine
     }
 
     EVENTO {
-        number id PK
-        string titolo
-        string data
-        string orario
-        string categoria
-        string descrizione
-        string immagine
-        string immagine_alt
-        number sede_id FK
+        int8 id PK
+        text titolo
+        text data
+        text orario
+        text categoria
+        text descrizione
+        text immagine
+        text immagine_alt
+        int8 sede_id FK
     }
-```
